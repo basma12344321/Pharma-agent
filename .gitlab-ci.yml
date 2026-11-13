@@ -39,5 +39,6 @@ container:
     - curl -fsS http://docker:8000/health | grep '"status":"ok"'
     - curl -fsS http://docker:8000/ | grep -q "Pharma Label Agent"
     # an invalid body must be rejected with 422 (proves the /ask route and validation are live)
-    - test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://docker:8000/ask -H 'Content-Type: application/json' -d '{}')" = "422"
+    - |
+      test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://docker:8000/ask -H 'Content-Type: application/json' -d '{}')" = "422"
     - docker logs agent
