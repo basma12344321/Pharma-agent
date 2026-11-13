@@ -1,0 +1,43 @@
+# Runs on every push. No LLM key is needed: the tests use a scripted fake model.
+# The "container" job is the safety net for developing without a local Docker install:
+# it builds the real image and checks that GET /health answers 200 and POST /ask is wired.
+
+stages: [test, container]
+
+test:
+  stage: test
+  image: python:3.11-slim
+  cache:
+    paths: [.cache/pip]
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  script:
+    - pip install -r requirements-dev.txt
+    - ruff check .
+    - pytest
+
+container:
+  stage: container
+  image: docker:27
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: tcp://docker:2375
+  before_script:
+    - apk add --no-cache curl
+  script:
+    - docker build -t agent .
+    # dummy credentials: /health must not depend on the LLM being reachable
+    - printf 'OPENAI_API_KEY=ci-dummy\nOPENAI_MODEL=ci-dummy\nOPENAI_EMBEDDING_MODEL=ci-dummy\n' > ci.env
+    - docker run -d --name agent -p 8000:8000 --env-file ci.env agent
+    - |
+      for i in $(seq 1 30); do
+        curl -fsS http://docker:8000/health && break
+        sleep 1
+      done
+    - curl -fsS http://docker:8000/health | grep '"status":"ok"'
+    - curl -fsS http://docker:8000/ | grep -q "Pharma Label Agent"
+    # an invalid body must be rejected with 422 (proves the /ask route and validation are live)
+    - test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://docker:8000/ask -H 'Content-Type: application/json' -d '{}')" = "422"
+    - docker logs agent
