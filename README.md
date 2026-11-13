@@ -132,7 +132,6 @@ eval/                  questions.json, run_eval.py
 tests/                 unit and end-to-end tests with a scripted fake LLM
 corpus/                the provided documents (copied into the image)
 AGENTS.md              conventions for AI coding assistants (see below)
-.gitlab-ci.yml         lint + tests, then builds the image and checks /health
 ```
 
 ## AI assistance
