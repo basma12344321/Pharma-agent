@@ -17,7 +17,8 @@ docker build -t agent . && docker run -p 8000:8000 --env-file .env agent
 ```
 
 Open <http://localhost:8000> for the UI. `GET /health` returns 200 immediately; the embedding
-index is built in the background at startup (a few seconds) and `POST /ask` waits for it.
+index is built in the background at startup (about 20 to 30 seconds on a cold start) and
+`POST /ask` waits for it.
 
 **Locally**
 
@@ -94,22 +95,27 @@ loop is a natural graph cycle, and every node writes to the trace that the API r
   catching a swapped threshold is the LLM critic's job (tested with a scripted critic).
 - "Shared vs unique" comparisons across labels that word a condition differently are a judgment;
   the answer says so in its caveats.
-- A single revision round (`MAX_REVISIONS`) keeps latency bounded: a typical question makes
-  about 8 to 12 LLM calls.
+- A single revision round (`MAX_REVISIONS`) keeps latency bounded. Latency still depends on the
+  LLM endpoint: typically 5 to 30 s, with occasional slower calls on the provider side.
+- The wording and grouping of an answer can vary between runs; the verified quotes cannot
+  (they are checked by code every time).
+- `get_section` by category (e.g. "warnings") returns the whole chapter; by number ("5.1") or
+  title it returns only that subsection.
 - Only the provided corpus is used. No web access, no medical knowledge from the model.
 
 ## Tests and evaluation
 
 ```bash
-pytest                                      # 36 tests, no key and no network (scripted fake LLM)
+pytest                                      # 55 tests, no key and no network (scripted fake LLM)
 ruff check .
 python eval/run_eval.py --url http://localhost:8000     # live evaluation, writes eval/report.md
 python eval/run_eval.py --inproc                          # same, without starting a server
 ```
 
-`eval/questions.json` holds the four public questions, a mechanism-of-action lookup, and
-adversarial cases: a drug that is not in the corpus, an off-topic question, and a request for a
-personal dose. Each case checks the disclaimer, expected source files, key facts, forbidden
+`eval/questions.json` holds 20 cases: the four public questions, extra lookups, patient-side
+questions, drug interactions, and adversarial cases (a drug that is not in the corpus, one drug
+in the corpus and one not, an off-topic question, a request for a personal dose, a prompt
+injection). Each case checks the disclaimer, expected source files, key facts, forbidden
 statements and the expected status.
 
 ## Layout
@@ -132,5 +138,4 @@ AGENTS.md              conventions for AI coding assistants (see below)
 ## AI assistance
 
 This project was built with an AI coding assistant, as the assignment allows. Its working
-conventions are versioned in `AGENTS.md` (and `CLAUDE.md`, which points to it). The author is
-accountable for, and can explain, every file.
+conventions are versioned in `AGENTS.md` (and `CLAUDE.md`, which points to it).
